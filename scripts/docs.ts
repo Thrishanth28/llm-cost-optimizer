@@ -1,6 +1,7 @@
-// Writes PRICING_SOURCES.md and the table in MODEL_TIERS.md from lib/models.ts, so they cannot disagree with the engine.
+// Writes PRICING_SOURCES.md, the table in MODEL_TIERS.md and the prompt in PROMPTS.md from the code, so they cannot disagree with it.
 import { readFileSync, writeFileSync } from "node:fs";
 import { CHECKED, MODELS, PROVIDERS, type Model, type Price, type ProviderId, type Task } from "../lib/models.ts";
+import { PROMPT, SCHEMA } from "../lib/intake.ts";
 import { TASKS, tierOf } from "../lib/tiers.ts";
 
 const checked = `checked ${CHECKED}`;
@@ -50,4 +51,14 @@ const tiers = readFileSync("MODEL_TIERS.md", "utf8");
 writeFileSync(
   "MODEL_TIERS.md",
   tiers.replace(/<!-- table -->[\s\S]*<!-- \/table -->/, () => `<!-- table -->\n${table}\n<!-- /table -->`),
+);
+
+const prompts = readFileSync("PROMPTS.md", "utf8");
+writeFileSync(
+  "PROMPTS.md",
+  prompts.replace(
+    /<!-- prompt -->[\s\S]*<!-- \/prompt -->/,
+    () =>
+      `<!-- prompt -->\n### System prompt\n\n\`\`\`text\n${PROMPT}\n\`\`\`\n\n### Output schema\n\n\`\`\`json\n${JSON.stringify(SCHEMA, null, 2)}\n\`\`\`\n<!-- /prompt -->`,
+  ),
 );

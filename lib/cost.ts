@@ -1,4 +1,4 @@
-import { MODELS, PROVIDERS, modelById, type Model, type Price, type Task } from "./models.ts";
+import { MODELS, PROVIDERS, modelById, type Model, type Price, type ProviderId, type Task } from "./models.ts";
 import { tierOf, type Tier } from "./tiers.ts";
 
 export type Quality = "frontier" | "good" | "cheapest";
@@ -126,7 +126,8 @@ function buildOption(w: Workload, current: Model, model: Model): Option {
   return routed.monthlyCost < plain.monthlyCost ? routed : plain;
 }
 
-export function optimise(w: Workload): Result {
+/** `excluded` providers are never recommended, but a user already on one can stay there. */
+export function optimise(w: Workload, excluded: ProviderId[] = []): Result {
   check(w);
   const current = modelById(w.modelId);
   if (!current) throw new RangeError(`Unknown model: ${w.modelId}`);
@@ -137,6 +138,7 @@ export function optimise(w: Workload): Result {
     (m) =>
       m.id !== current.id &&
       !m.status &&
+      !excluded.includes(m.provider) &&
       fits(w, m) &&
       ALLOWED[w.quality].includes(tierOf(m, w.task)) &&
       listCost(w, m) < currentCost,

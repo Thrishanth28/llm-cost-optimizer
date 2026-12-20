@@ -1,13 +1,13 @@
 "use client";
 
-import { useMemo, useSyncExternalStore } from "react";
-import { COMMITTED_DISCOUNT, optimise, type Result } from "../lib/cost.ts";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import { COMMITTED_DISCOUNT, optimise, type Result, type Savings } from "../lib/cost.ts";
 import { money, reason, steps } from "../lib/explain.ts";
 import { MODELS, PROVIDERS, type ProviderId, type Task } from "../lib/models.ts";
 import { TASKS } from "../lib/tiers.ts";
-import { NUMBERS, QUALITIES, fieldError, newDraft, parseDrafts, toWorkload, type Draft, type NumberField } from "./form.ts";
+import { MAX_TEXT, NUMBERS, QUALITIES, fieldError, isDraft, newDraft, parseState, toWorkload, type Draft, type NumberField, type State } from "./form.ts";
 
-const KEY = "workload-v1";
+const KEY = "workload-v2";
 const listeners = new Set<() => void>();
 let memory: string | null = null; // used when the browser blocks localStorage
 const read = () => {
@@ -17,8 +17,8 @@ const read = () => {
     return memory;
   }
 };
-const write = (drafts: Draft[]) => {
-  memory = JSON.stringify(drafts);
+const write = (state: State) => {
+  memory = JSON.stringify(state);
   try {
     localStorage.setItem(KEY, memory);
   } catch {}
@@ -31,21 +31,30 @@ const subscribe = (l: () => void) => {
 
 export function Optimizer() {
   const raw = useSyncExternalStore(subscribe, read, () => null);
-  const drafts = useMemo(() => parseDrafts(raw), [raw]);
+  const state = useMemo(() => parseState(raw), [raw]);
+  const { drafts, excluded, review } = state;
   const results = useMemo(
     () =>
       drafts.map((draft) => {
         const work = toWorkload(draft);
-        return { draft, result: work && optimise(work) };
+        return { draft, result: work && optimise(work, excluded) };
       }),
-    [drafts],
+    [drafts, excluded],
   );
 
+  const save = (patch: Partial<State>) => write({ ...state, ...patch });
   const change = (id: string, patch: Partial<Draft>) =>
-    write(drafts.map((d) => (d.id === id ? { ...d, ...patch } : d)));
-  const add = () => write([...drafts, newDraft(String(Math.max(0, ...drafts.map((d) => Number(d.id) || 0)) + 1))]);
+    save({
+      drafts: drafts.map((d) =>
+        d.id === id ? { ...d, ...patch, inferred: d.inferred?.filter((f) => !(f in patch)) } : d,
+      ),
+    });
+  const add = () =>
+    save({ drafts: [...drafts, newDraft(String(Math.max(0, ...drafts.map((d) => Number(d.id) || 0)) + 1))] });
 
   return (
+    <>
+    <Intake replaces={raw !== null} onFilled={(filled) => save({ drafts: filled, review: true })} />
     <div className="columns">
       <form onSubmit={(e) => e.preventDefault()} aria-label="Your workload">
         {raw === null && <p className="example">These are example numbers. Change them to yours.</p>}
@@ -55,15 +64,95 @@ export function Optimizer() {
             draft={d}
             number={i + 1}
             onChange={(patch) => change(d.id, patch)}
-            onRemove={drafts.length > 1 ? () => write(drafts.filter((x) => x.id !== d.id)) : undefined}
+            onRemove={drafts.length > 1 ? () => save({ drafts: drafts.filter((x) => x.id !== d.id) }) : undefined}
           />
         ))}
         <button type="button" className="add" onClick={add}>
           Add another workload
         </button>
+        <fieldset className="providers">
+          <legend>Companies you can use</legend>
+          {(Object.keys(PROVIDERS) as ProviderId[]).map((p) => (
+            <label key={p}>
+              <input
+                type="checkbox"
+                checked={!excluded.includes(p)}
+                onChange={(e) => save({ excluded: e.target.checked ? excluded.filter((x) => x !== p) : [...excluded, p] })}
+              />
+              {PROVIDERS[p].name}
+            </label>
+          ))}
+        </fieldset>
       </form>
-      <Results results={results} />
+      {review ? (
+        <section className="results" aria-labelledby="review-title">
+          <h2 id="review-title">Check the numbers first</h2>
+          <p>
+            We filled in {drafts.length === 1 ? "1 workload" : `${drafts.length} workloads`} from your description. Fields
+            marked <span className="guess">Estimated</span> are guesses. Change anything that looks wrong.
+          </p>
+          <button type="button" className="primary" onClick={() => save({ review: false })}>
+            Looks right, show my savings
+          </button>
+        </section>
+      ) : (
+        <Results results={results} />
+      )}
     </div>
+    </>
+  );
+}
+
+function Intake({ replaces, onFilled }: { replaces: boolean; onFilled: (drafts: Draft[]) => void }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+
+  async function submit() {
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/intake", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      const data: { drafts?: unknown; error?: unknown } = await response.json();
+      if (response.ok && Array.isArray(data.drafts) && data.drafts.length > 0 && data.drafts.every(isDraft)) {
+        onFilled(data.drafts);
+        setMessage("Done. Check the numbers below.");
+      } else {
+        setMessage(typeof data.error === "string" ? data.error : "AI help did not work this time. Please fill in the form yourself.");
+      }
+    } catch {
+      setMessage("AI help did not answer. Please fill in the form yourself.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="intake" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+      <label htmlFor="describe">Describe your workload in your own words</label>
+      <textarea
+        id="describe"
+        rows={3}
+        maxLength={MAX_TEXT}
+        required
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="We run a support bot on GPT-4o, about 40k chats a month, with a long system prompt."
+        aria-describedby="describe-note"
+      />
+      <div className="row">
+        <button type="submit" className="primary" disabled={busy}>{busy ? "Reading it…" : "Fill in the form for me"}</button>
+        <p id="describe-note">
+          Sent to Google Gemini, so leave out anything private.{replaces && " This replaces the workloads below."}
+        </p>
+      </div>
+      <p role="status" className="status">{message}</p>
+    </form>
   );
 }
 
@@ -74,11 +163,12 @@ function Line({ draft: d, number, onChange, onRemove }: {
   onRemove?: () => void;
 }) {
   const id = (name: string) => `${name}-${d.id}`;
+  const guess = (f: string) => d.inferred?.includes(f) && <span className="guess">Estimated</span>;
   return (
     <fieldset>
       <legend>Workload {number}</legend>
       <div className="field wide">
-        <label htmlFor={id("model")}>Model you use now</label>
+        <label htmlFor={id("model")}>Model you use now{guess("modelId")}</label>
         <select id={id("model")} value={d.modelId} onChange={(e) => onChange({ modelId: e.target.value })}>
           {(Object.keys(PROVIDERS) as ProviderId[]).map((p) => (
             <optgroup key={p} label={PROVIDERS[p].name}>
@@ -93,7 +183,7 @@ function Line({ draft: d, number, onChange, onRemove }: {
         </select>
       </div>
       <div className="field wide">
-        <label htmlFor={id("task")}>Task</label>
+        <label htmlFor={id("task")}>Task{guess("task")}</label>
         <select id={id("task")} value={d.task} onChange={(e) => onChange({ task: e.target.value as Task })}>
           {Object.entries(TASKS).map(([value, t]) => (
             <option key={value} value={value}>{t.label}</option>
@@ -101,7 +191,7 @@ function Line({ draft: d, number, onChange, onRemove }: {
         </select>
       </div>
       <div className="field wide">
-        <label htmlFor={id("quality")}>Quality you need</label>
+        <label htmlFor={id("quality")}>Quality you need{guess("quality")}</label>
         <select id={id("quality")} value={d.quality} onChange={(e) => onChange({ quality: e.target.value as Draft["quality"] })}>
           {Object.entries(QUALITIES).map(([value, label]) => (
             <option key={value} value={value}>{label}</option>
@@ -112,7 +202,7 @@ function Line({ draft: d, number, onChange, onRemove }: {
         const error = fieldError(d, f);
         return (
           <div className={f === "requests" ? "field wide" : "field"} key={f}>
-            <label htmlFor={id(f)}>{NUMBERS[f].label}</label>
+            <label htmlFor={id(f)}>{NUMBERS[f].label}{guess(f)}</label>
             <input
               id={id(f)}
               type="number"
@@ -135,6 +225,38 @@ function Line({ draft: d, number, onChange, onRemove }: {
         </button>
       )}
     </fieldset>
+  );
+}
+
+const LEVERS: Record<keyof Savings, string> = {
+  downgrade: "Change the model",
+  routing: "Send easy requests to a small model",
+  batch: "Use batch for work that can wait",
+  caching: "Cache repeated text",
+};
+
+function LeverChart({ results }: { results: Result[] }) {
+  const rows = (Object.keys(LEVERS) as (keyof Savings)[]).map((key) => ({
+    label: LEVERS[key],
+    value: results.reduce((sum, r) => sum + r.recommended.savings[key], 0),
+  }));
+  const max = Math.max(...rows.map((r) => r.value));
+  if (max <= 0) return null;
+  return (
+    <figure className="levers">
+      <figcaption>Where the savings come from, per month</figcaption>
+      <ul>
+        {rows.map((r) => (
+          <li key={r.label}>
+            <span>{r.label}</span>
+            <span className="value">{r.value > 0 ? money(r.value) : "None"}</span>
+            <span className="track" aria-hidden="true">
+              {r.value > 0 && <span style={{ width: `${(r.value / max) * 100}%` }} />}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </figure>
   );
 }
 
@@ -173,6 +295,7 @@ function Results({ results }: { results: { draft: Draft; result?: Result }[] }) 
           {COMMITTED_DISCOUNT * 100}% off what is left.
         </p>
       )}
+      <LeverChart results={done.map((r) => r.result)} />
       {done.map(({ draft, result }) => (
         <article key={draft.id}>
           <h3>Workload {results.findIndex((r) => r.draft.id === draft.id) + 1}: {TASKS[draft.task].label}</h3>

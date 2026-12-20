@@ -1,17 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { newDraft, parseDrafts, toWorkload } from "../app/form.ts";
+import { newDraft, parseState, toWorkload } from "../app/form.ts";
 import { optimise } from "./cost.ts";
 import { reason } from "./explain.ts";
 
-test("a saved workload survives a page reload", () => {
-  const drafts = [{ ...newDraft("1"), requests: "123" }, newDraft("2")];
-  assert.deepEqual(parseDrafts(JSON.stringify(drafts)), drafts);
+test("a saved form survives a page reload", () => {
+  const state = { drafts: [{ ...newDraft("1"), requests: "123" }, newDraft("2")], excluded: ["deepseek" as const], review: true };
+  assert.deepEqual(parseState(JSON.stringify(state)), state);
 });
 
 test("broken saved data falls back to the example", () => {
-  for (const raw of [null, "{", "5", "[]", "[null]", '[{"id":"1","modelId":"gone"}]', JSON.stringify([{ ...newDraft("1"), task: "toString" }])]) {
-    assert.deepEqual(parseDrafts(raw), [newDraft("1")], String(raw));
+  const example = { drafts: [newDraft("1")], excluded: [], review: false };
+  const badDraft = JSON.stringify({ drafts: [{ ...newDraft("1"), task: "toString" }], excluded: ["nobody"], review: true });
+  for (const raw of [null, "{", "5", "[]", '{"drafts":[null]}', '{"drafts":[{"id":"1","modelId":"gone"}]}', badDraft]) {
+    assert.deepEqual(parseState(raw), example, String(raw));
   }
 });
 

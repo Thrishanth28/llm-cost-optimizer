@@ -17,6 +17,8 @@ npm run dev
 
 Then open http://localhost:3000.
 
+The plain-English box needs a Gemini key: copy `.env.example` to `.env.local` and add it there. Without a key, the form still works.
+
 ## Check it
 
 ```
@@ -26,4 +28,4 @@ npm test
 npm run build
 ```
 
-After changing a price or score in `lib/models.ts`, run `npm run docs` to update [PRICING_SOURCES.md](PRICING_SOURCES.md) and [MODEL_TIERS.md](MODEL_TIERS.md).
+After changing a price or score in `lib/models.ts`, run `npm run docs` to update [PRICING_SOURCES.md](PRICING_SOURCES.md), [MODEL_TIERS.md](MODEL_TIERS.md) and [PROMPTS.md](PROMPTS.md).

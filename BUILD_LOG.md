@@ -15,3 +15,10 @@ The brief arrived on 18 December 2026 and is due on 24 December 2026, so Day 1 i
 **Learned:** TODO (Thrishanth)
 **Stuck on:** TODO (Thrishanth)
 **Tomorrow:** Savings chart, plain-English input with AI, and the first customer conversation.
+
+## Day 3 — 2026-12-21
+**Hours worked:** TODO (Thrishanth)
+**Shipped today:** Savings chart by lever. A choice of which companies may be recommended. Plain-English input: server endpoint, schema checks, a review step with guesses marked, and a fallback to the form. 25 tests. Written with Claude Code. The AI part has not run with the real model yet.
+**Learned:** TODO (Thrishanth)
+**Stuck on:** TODO (Thrishanth)
+**Tomorrow:** Run the AI input with the real model and fix the prompt. Saved reports, email and share links. Customer conversations.

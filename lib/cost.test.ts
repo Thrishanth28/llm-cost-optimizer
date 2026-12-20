@@ -117,6 +117,12 @@ test("long prompts use the long-prompt price and skip models they do not fit", (
   assert.ok(big.top.every((o) => o.model.provider !== "groq"));
 });
 
+test("excluded providers are never recommended", () => {
+  const w: Workload = { ...work, modelId: "gpt-5.5", quality: "good" };
+  const first = optimise(w).recommended.model.provider;
+  for (const o of optimise(w, [first]).top) assert.notEqual(o.model.provider, first);
+});
+
 test("bad input is rejected", () => {
   assert.throws(() => optimise({ ...work, batchableShare: 1.2 }), RangeError);
   assert.throws(() => optimise({ ...work, requestsPerMonth: Number.NaN }), RangeError);
