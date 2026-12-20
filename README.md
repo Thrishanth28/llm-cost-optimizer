@@ -4,4 +4,12 @@ A free web app for engineers and founders who pay for LLM APIs. Describe your wo
 
 Built for the Credex Web Development Intern assignment (Round 1). Meterline is the fictional company in the brief.
 
-**Status:** Day 1, in progress. Nothing is deployed yet.
+**Status:** in progress. Nothing is deployed yet.
+
+## Run the tests
+
+Needs Node 24 or newer.
+
+```
+npm test
+```
