@@ -6,10 +6,24 @@ Built for the Credex Web Development Intern assignment (Round 1). Meterline is t
 
 **Status:** in progress. Nothing is deployed yet.
 
-## Run the tests
+## Run it
 
 Needs Node 24 or newer.
 
 ```
-npm test
+npm install
+npm run dev
 ```
+
+Then open http://localhost:3000.
+
+## Check it
+
+```
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+After changing a price or score in `lib/models.ts`, run `npm run docs` to update [PRICING_SOURCES.md](PRICING_SOURCES.md) and [MODEL_TIERS.md](MODEL_TIERS.md).
